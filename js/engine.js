@@ -77,23 +77,16 @@ const K = (() => {
   const dMq = g => (g / 1000 * 9.81) * mq.L ** 3 / (48 * mq.E * IrF);
   // concreto
   const cc = CONFIG.concreto, Prup = cc.fct * cc.b * cc.h ** 2 / cc.L / 1000;
-  // seções
-  const s = CONFIG.secoes;
-  const rect = { A: s.rect.b * s.rect.h, I: s.rect.b * s.rect.h ** 3 / 12, Iy: s.rect.h * s.rect.b ** 3 / 12, h: s.rect.h };
-  const tb = s.tub; const tub = {
-    A: tb.h * tb.b - (tb.h - 2 * tb.t) * (tb.b - 2 * tb.t),
-    I: (tb.b * tb.h ** 3 - (tb.b - 2 * tb.t) * (tb.h - 2 * tb.t) ** 3) / 12,
-    Iy: (tb.h * tb.b ** 3 - (tb.h - 2 * tb.t) * (tb.b - 2 * tb.t) ** 3) / 12, h: tb.h
-  };
-  const si = s.I; const sI = {
-    A: Ai(si.h, si.b, si.tf, si.tw), I: Ii(si.h, si.b, si.tf, si.tw),
-    Iy: (2 * si.tf * si.b ** 3 + (si.h - 2 * si.tf) * si.tw ** 3) / 12, h: si.h
-  };
-  [rect, tub, sI].forEach(o => o.W = o.I / (o.h / 2));
-  const bEq = sI.W * 6 / s.rect.h ** 2, saving = (1 - sI.A / (bEq * s.rect.h)) * 100;
+  // miolo ocioso (seção maciça × perfil I, mesma altura)
+  const mi = CONFIG.miolo;
+  const mAr = mi.b * mi.H, mIr = mi.b * mi.H ** 3 / 12, mWr = Math.round(mIr / (mi.H / 2));
+  const mIv = (mi.b - mi.tw) * (mi.H - 2 * mi.tf) ** 3 / 12, mAI = 2 * mi.b * mi.tf + mi.tw * (mi.H - 2 * mi.tf);
+  const mII = Math.round(Math.round(mIr * 10) / 10 - Math.round(mIv * 10) / 10 + 1e-6), mWI = mII / (mi.H / 2);
+  const miolo = { Ar: mAr, Ir: mIr, Wr: mWr, Iv: mIv, AI: mAI, II: mII, WI: mWI, WAr: mWr / mAr, WAI: mWI / mAI,
+    gain: (mWI / mAI / (mWr / mAr) - 1) * 100, dA: (1 - mAI / mAr) * 100, dI: (1 - mII / mIr) * 100 };
   // mezanino
   const mz = CONFIG.mezanino, Mm = mz.q * mz.L ** 2 / 8;
-  const Wreq = Mm * 1e6 / sigAdm / 1e3, dLimM = mz.L * 1000 / mz.flechaLim;
+  const Wreq = Mm * 1e6 / mz.sigAdm / 1e3, dLimM = mz.L * 1000 / mz.flechaLim;
   const Ireq = 5 * mz.q * (mz.L * 1000) ** 4 / (384 * E * dLimM) / 1e4;
   return {
     I, W, A, m, q, Mp, Mq, sig, dP, dq, sigAdm, qpp, Mpp, Mtot, sigTot, dpp, dTot, dLim,
@@ -101,7 +94,7 @@ const K = (() => {
     I2, W2, m2, sig2, FS2: r.fy / sig2, dm: (m2 / m - 1) * 100,
     IrF, IrU, ratioI: IrU / IrF, dMq,
     Prup, epsCr: cc.fct / cc.Ec * 1000, epsY: r.fy / E * 1000,
-    rect, tub, sI, bEq, saving, Mm, Wreq, Ireq,
+    Mm, Wreq, Ireq, miolo,
     Mbi: q * r.L ** 2 / 8, Mbal: q * r.L ** 2 / 2, Mcont: q * r.L ** 2 / 8,
     epsFibra: sig / E * 1000, // ‰  (= mm por metro)
     Ax: r.P * 0.5, Ay: r.P * Math.cos(Math.PI / 6) / 2
@@ -110,30 +103,30 @@ const K = (() => {
 
 /* =============== MÓDULO 1 =============== */
 function rRuler(svg, t) {
-  const w = hold(t), m = CONFIG.maquete, g = m.massas[0];
-  const dFlat = K.dMq(g), dUp = dFlat / K.ratioI;
-  const bendF = w * 40, bendU = w * 0.8;
+  const g = CONFIG.regua, w = hold(t);
+  const Ifl = g.b * g.h ** 3 / 12, Iup = g.h * g.b ** 3 / 12;
+  const dFl = g.F * g.L ** 3 / (48 * g.E * Ifl), dUp = g.F * g.L ** 3 / (48 * g.E * Iup);
+  const bF = w * 34, bU = w * 0.8, y0 = 146;
+  const col = (cx, c, title, dims, sec, stroke, bend, iLine, iVal, dVal, sub) => `
+    ${T(cx, 44, title, { size: 16, bold: true, anchor: "middle", color: c })}
+    ${sec}
+    ${T(cx, 106, dims, { size: 13, bold: true, anchor: "middle", color: C.grey, mono: true })}
+    <path d="M ${cx - 85},${y0} Q ${cx},${y0 + bend * 2} ${cx + 85},${y0}" fill="none" stroke="${c}" stroke-width="${stroke}" stroke-linecap="round"/>
+    ${pin(cx - 85, y0 + 4)} ${roller(cx + 85, y0 + 4)}
+    ${Ar(cx, 108, cx, y0 - 8 + bend, C.red, 4, 11)} ${T(cx + 10, 122, `F = ${g.F} N`, { size: 13, bold: true, color: C.red, mono: true })}
+    ${T(cx - 112, 196, iLine, { size: 13.5, bold: true, mono: true })}
+    ${T(cx - 112, 214, iVal, { size: 13.5, bold: true, mono: true, color: c })}
+    ${T(cx - 112, 232, "δ = F·L³/(48·E·I)", { size: 13.5, bold: true, mono: true, color: C.grey })}
+    ${Rc(cx - 90, 240, 180, 52, "#fff", c, 3, 8)}
+    ${T(cx, 266, dVal, { size: 20, bold: true, anchor: "middle", mono: true, color: c })}
+    ${T(cx, 284, sub, { size: 13, anchor: "middle", color: C.grey })}`;
   svg.innerHTML = `
-    ${Ln(240, 10, 240, 290, C.mid, 3, "6 6")}
-    ${T(120, 30, "1 · DEITADA", { size: 18, bold: true, anchor: "middle", color: C.red })}
-    ${T(120, 52, `I = ${fmt(K.IrF, 0)} mm⁴`, { size: 15, anchor: "middle", mono: true, bold: true })}
-    ${Rc(95, 66, 50, 6, C.redL, C.red, 2)} ${T(152, 74, "seção", { size: 13, color: C.grey })}
-    <path d="M 35,170 Q 120,${170 + bendF * 2} 205,170" fill="none" stroke="${C.red}" stroke-width="7" stroke-linecap="round"/>
-    ${pin(35, 176)} ${roller(205, 176)}
-    ${Ar(120, 112, 120, 158 + bendF * 0.9, C.red, 4, 11)}
-    ${Rc(30, 236, 180, 54, "#fff", C.red, 3, 8)}
-    ${T(120, 260, `δ = ${fmt(dFlat * w, 1)} mm`, { size: 20, bold: true, anchor: "middle", mono: true, color: C.red })}
-    ${T(120, 281, `${g} g · previsto`, { size: 13, anchor: "middle", color: C.grey })}
-
-    ${T(360, 30, "2 · EM PÉ", { size: 18, bold: true, anchor: "middle", color: C.green })}
-    ${T(360, 52, `I = ${fmtI(K.IrU)} mm⁴ (${fmt(K.ratioI, 0)}×)`, { size: 15, anchor: "middle", mono: true, bold: true })}
-    ${Rc(357, 62, 6, 50, C.greenL, C.green, 2)} ${T(372, 90, "seção", { size: 13, color: C.grey })}
-    <path d="M 275,170 Q 360,${170 + bendU * 2} 445,170" fill="none" stroke="${C.green}" stroke-width="18" stroke-linecap="round"/>
-    ${pin(275, 182)} ${roller(445, 182)}
-    ${Ar(360, 118, 360, 152 + bendU, C.red, 4, 11)}
-    ${Rc(270, 236, 180, 54, "#fff", C.green, 3, 8)}
-    ${T(360, 260, `δ = ${fmt(dUp * w, 2)} mm`, { size: 20, bold: true, anchor: "middle", mono: true, color: C.green })}
-    ${T(360, 281, "mesma carga", { size: 13, anchor: "middle", color: C.grey })}`;
+    ${T(240, 18, `L = ${g.L} mm · F = ${g.F} N · E = ${fmtI(g.E)} MPa`, { size: 14.5, bold: true, anchor: "middle", mono: true })}
+    ${Ln(240, 26, 240, 292, C.mid, 3, "6 6")}
+    ${col(120, C.red, "1 · RÉGUA DEITADA", `b = ${g.b} · h = ${g.h} mm`, Rc(102, 64, g.b * 1.2, g.h * 1.2, C.redL, C.red, 2), 5, bF,
+      `I = b·h³/12 = ${g.b}·${g.h}³/12`, `I = ${fmtI(Ifl)} mm⁴ (baixa inércia)`, `δ = ${fmt(dFl * w, 1)} mm`, "alta deformação")}
+    ${col(360, C.green, "2 · RÉGUA EM PÉ", `b = ${g.h} · h = ${g.b} mm`, Rc(358, 50, g.h * 1.2 + 1, g.b * 1.2, C.greenL, C.green, 2), 14, bU,
+      `I = b·h³/12 = ${g.h}·${g.b}³/12`, `I = ${fmtI(Iup)} mm⁴ (${fmt(Iup / Ifl, 0)}× maior)`, `δ = ${fmt(Math.floor(dUp * w * 100 + 1e-9) / 100, 2)} mm`, "quase imperceptível")}`;
 }
 
 function rTimeline(svg, t) {
@@ -421,124 +414,231 @@ function rEnsaio(svg, t) {
 
 /* =============== MÓDULO 5 =============== */
 function rAltura(svg, t) {
-  const w = hold(t), by = 205;
+  const w = hold(t), by = 170;
   const cols = [
-    { x: 90, bw: 40, bh: 48, lbl: "BASE", f: 1, c: C.blue },
-    { x: 240, bw: 40 + 40 * w, bh: 48, lbl: "DOBRAR b", f: 1 + w, c: C.amber, tgt: "× 2" },
-    { x: 390, bw: 40, bh: 48 + 48 * w, lbl: "DOBRAR h", f: 1 + 7 * w, c: C.red, tgt: "× 8" }
+    { x: 90, bw: 40, bh: 48, lbl: "BASE", f: 1, c: C.blue, leg: "momento de inércia original" },
+    { x: 240, bw: 40 + 40 * w, bh: 48, lbl: "DOBRAR b", f: 1 + w, c: C.amber, leg: "só a base: dobra I" },
+    { x: 390, bw: 40, bh: 48 + 48 * w, lbl: "DOBRAR h", f: 1 + 7 * w, c: C.red, leg: "só a altura: × 8!" }
   ];
   let s = "";
   cols.forEach(c => {
-    s += T(c.x, 34, c.lbl, { size: 17, bold: true, anchor: "middle", color: c.c });
+    s += T(c.x, 30, c.lbl, { size: 17, bold: true, anchor: "middle", color: c.c });
     s += Rc(c.x - c.bw / 2, by - c.bh, c.bw, c.bh, "#fff", c.c, 4);
-    s += T(c.x, 248, c.tgt ? `I × ${fmt(c.f, 1)}` : "I × 1", { size: 24, bold: true, anchor: "middle", mono: true, color: c.c });
+    s += T(c.x, 212, `I × ${fmt(c.f, 1)}`, { size: 22, bold: true, anchor: "middle", mono: true, color: c.c });
+    s += T(c.x, 234, c.leg, { size: 13, bold: true, anchor: "middle", color: C.grey });
   });
   svg.innerHTML = s + Ln(30, by, 450, by, C.ink, 3) +
-    T(240, 284, "I = b·h³/12   →   (2h)³ = 8·h³", { size: 17, bold: true, anchor: "middle", mono: true, color: C.grey });
+    T(240, 262, "I = b·h³/12   →   (2h)³ = 8·h³", { size: 17, bold: true, anchor: "middle", mono: true }) +
+    T(240, 288, "A altura (h) tem impacto cúbico na inércia!", { size: 15, bold: true, anchor: "middle", color: C.amber });
 }
 
-function rSecoes(svg, t) {
-  const S = CONFIG.secoes, ox = [90, 240, 390], y0 = 52, sc = 1;
-  const rect = (x, w, h, fill, st) => Rc(x - w / 2, y0, w, h, fill, st, 3);
-  let s = "";
-  // retangular
-  s += T(ox[0], 26, "Retangular", { size: 17, bold: true, anchor: "middle" });
-  s += rect(ox[0], S.rect.b * sc, S.rect.h * sc, C.blueL, C.blue);
-  // tubular
-  s += T(ox[1], 26, "Tubular", { size: 17, bold: true, anchor: "middle" });
-  s += rect(ox[1], S.tub.b, S.tub.h, C.blueL, C.blue) + Rc(ox[1] - S.tub.b / 2 + S.tub.t, y0 + S.tub.t, S.tub.b - 2 * S.tub.t, S.tub.h - 2 * S.tub.t, "#fff", C.blue, 2.5);
-  // I
-  s += T(ox[2], 26, "Perfil I", { size: 17, bold: true, anchor: "middle" });
-  const I = S.I;
-  s += Rc(ox[2] - I.b / 2, y0, I.b, I.tf, C.blueL, C.blue, 3) + Rc(ox[2] - I.b / 2, y0 + I.h - I.tf, I.b, I.tf, C.blueL, C.blue, 3) + Rc(ox[2] - I.tw / 2, y0 + I.tf, I.tw, I.h - 2 * I.tf, C.blueL, C.blue, 3);
-  const data = [K.rect, K.tub, K.sI];
-  data.forEach((d, i) => {
-    s += T(ox[i], 182, `Wx = ${fmt(d.W / 1e3)} cm³`, { size: 17, bold: true, anchor: "middle", mono: true, color: i === 2 ? C.green : C.ink });
-    s += T(ox[i], 204, `Ix = ${fmt(d.I / 1e6, 2)}·10⁶`, { size: 14, anchor: "middle", mono: true, color: C.grey });
-    s += T(ox[i], 224, `Iy = ${fmt(d.Iy / 1e6, 2)}·10⁶`, { size: 14, anchor: "middle", mono: true, color: i === 1 ? C.green : (i === 2 ? C.red : C.grey), bold: true });
-  });
-  s += T(240, 241, "Ix: eixo forte · Iy: eixo fraco", { size: 13, anchor: "middle", color: C.grey });
-  if (t > 0.5) s += Rc(40, 250, 400, 42, C.greenL, C.green, 3, 8) + T(240, 278, `Mesmo Wx e altura: Perfil I usa −${fmt(K.saving, 0)}% de aço`, { size: 17, bold: true, anchor: "middle", color: C.green });
-  else s += T(240, 278, "Mesma massa (≈ 7,85 kg/m) e mesma altura (100 mm)", { size: 16, bold: true, anchor: "middle", color: C.grey });
+function rMiolo(svg, t) {
+  const mi = CONFIG.miolo, k = K.miolo, sc = 4, y0 = 42, hb = mi.H * sc;
+  const rh2 = v => fmt(Math.round(v * 100 + 1e-9) / 100, 2);
+  const cL = 120, cR = 360, bw = mi.b * sc, tf = mi.tf * sc, tw = mi.tw * sc;
+  let s = `${Ln(240, 8, 240, 224, C.mid, 3, "6 6")}
+    ${T(cL, 16, "SEÇÃO MACIÇA", { size: 15, bold: true, anchor: "middle", color: C.blue })}
+    ${T(cR, 16, "PERFIL I OTIMIZADO", { size: 15, bold: true, anchor: "middle", color: C.green })}
+    ${Rc(cL - bw / 2, y0, bw, hb, C.blueL, C.blue, 3)}
+    ${Rc(cL - bw / 2, y0 + 24, bw, 32, C.amberL, C.amber, 2, 0)}
+    ${T(cL + bw / 2 + 8, y0 + 44, "miolo ocioso", { size: 13, bold: true, color: C.amber })}
+    ${T(cL - bw / 2 - 6, y0 + 44, `${mi.H} cm`, { size: 13, bold: true, anchor: "end", mono: true })}
+    ${T(cL, y0 - 6, `${mi.b} cm`, { size: 13, bold: true, anchor: "middle", mono: true })}
+    ${Rc(cR - bw / 2, y0, bw, tf, C.greenL, C.green, 3)} ${Rc(cR - bw / 2, y0 + hb - tf, bw, tf, C.greenL, C.green, 3)}
+    ${Rc(cR - tw / 2, y0 + tf, tw, hb - 2 * tf, C.greenL, C.green, 3)}
+    ${Rc(cR - bw / 2, y0 + tf, bw / 2 - tw / 2, hb - 2 * tf, "none", C.amber, 2)} ${Rc(cR + tw / 2, y0 + tf, bw / 2 - tw / 2, hb - 2 * tf, "none", C.amber, 2)}
+    ${T(cR + bw / 2 + 8, y0 + 12, `mesas ${mi.b}×${mi.tf}`, { size: 13, bold: true, mono: true, color: C.grey })}
+    ${T(cR + bw / 2 + 8, y0 + 46, `alma ${fmt(mi.tw)}`, { size: 13, bold: true, mono: true, color: C.grey })}`;
+  const L = (x, y, txt, col, sz = 14) => T(x, y, txt, { size: sz, bold: true, mono: true, color: col });
+  if (t > 0.05) s += L(10, 138, `A = ${fmtI(k.Ar)} cm²`, C.blue) + L(10, 156, `I = ${mi.b}·${mi.H}³/12`, C.blue) + L(10, 172, `  = ${fmtI(k.Ir)} cm⁴`, C.blue) + L(10, 192, `W = ${fmtI(k.Ir)}/${mi.H / 2} = ${fmtI(k.Wr)} cm³`, C.blue);
+  if (t > 0.3) s += L(250, 138, `A = ${fmt(k.AI)} cm² (−${fmt(k.dA, 0)}%)`, C.green) + L(250, 156, `I = ${fmtI(k.Ir)} − ${fmtI(k.Iv)}`, C.green) + L(250, 172, `  = ${fmtI(k.II)} cm⁴ (−${fmt(k.dI, 0)}%)`, C.green) + L(250, 192, `W = ${fmtI(k.II)}/${mi.H / 2} = ${fmtI(k.WI)} cm³`, C.green);
+  if (t > 0.6) s += L(10, 216, `W/A = ${fmtI(k.Wr)}/${fmtI(k.Ar)} = ${rh2(k.Wr / k.Ar)} cm`, C.blue, 13.5) + L(250, 216, `W/A = ${fmtI(k.WI)}/${fmt(k.AI)} = ${rh2(k.WI / k.AI)} cm`, C.green, 13.5);
+  if (t > 0.8) s += `${Rc(14, 230, 452, 62, C.greenL, C.green, 3, 10)}
+    ${T(240, 254, `Ganho = (${rh2(k.WI / k.AI)} − ${rh2(k.Wr / k.Ar)}) / ${rh2(k.Wr / k.Ar)} = +${fmt(k.gain, 0)}% de eficiência (W/A)`, { size: 15, bold: true, anchor: "middle", color: C.green })}
+    ${T(240, 277, `Corta ${fmt(k.dA, 0)}% do peso e perde só ${fmt(k.dI, 0)}% da inércia`, { size: 15, bold: true, anchor: "middle", color: C.ink })}`;
   svg.innerHTML = s;
 }
 
 function rMezanino(svg, t) {
-  const mz = CONFIG.mezanino;
+  const mz = CONFIG.mezanino, Mr = Math.round(K.Mm * 10) / 10, limCm = mz.L * 100 / mz.flechaLim;
   const rows = [
-    [`L = ${mz.L} m · q = ${mz.q} kN/m`, C.ink],
-    [`M = q·L²/8 = ${fmt(K.Mm)} kN·m`, C.ink],
-    [`Tensão:  Wx ≥ ${fmt(K.Wreq, 0)} cm³`, C.blue],
-    [`Flecha (L/${mz.flechaLim}):  I ≥ ${fmtI(K.Ireq)} cm⁴`, C.red],
-    ["A flecha manda: perfil maior", C.green]
+    [96, `Dados: L = ${mz.L} m (${mz.L * 100} cm) · q = ${mz.q} kN/m`, C.ink],
+    [120, `M = q·L²/8 = ${mz.q}·${mz.L}²/8 = ${fmt(K.Mm)} kN·m`, C.ink],
+    [146, `Resistência: Wx ≥ M/σadm`, C.blue],
+    [164, `= ${fmtI(Mr * 100)} / ${fmt(mz.sigAdm / 10)} = ${fmt(K.Wreq, 0)} cm³ (menor)`, C.blue],
+    [190, `Flecha ≤ L/${mz.flechaLim} = ${fmt(limCm, 2)} cm  →`, C.red],
+    [208, `I ≥ 5·q·L³·${mz.flechaLim}/(384·E) = ${fmtI(K.Ireq)} cm⁴ (maior)`, C.red]
   ];
-  let s = distLoad(110, 370, 18, 36, 9) + Ln(110, 44, 370, 44, C.blue, 9) + pin(110, 48) + roller(370, 48);
-  s += T(466, 16, "NBR 8800", { size: 14, bold: true, anchor: "end", color: C.grey });
-  rows.forEach((r, i) => {
-    if (t < i * 0.18 - 0.001) return;
-    const y = 128 + i * 38;
-    if (i === 4) s += Rc(20, y - 24, 440, 36, C.greenL, C.green, 3, 8);
-    s += T(32, y, r[0], { size: 19, bold: true, mono: true, color: r[1] });
-  });
+  let s = distLoad(110, 370, 8, 26, 9) + Ln(110, 34, 370, 34, C.blue, 8) + pin(110, 38) + roller(370, 38);
+  s += T(472, 16, "NBR 8800", { size: 14, bold: true, anchor: "end", color: C.grey });
+  rows.forEach((r, i) => { if (t >= i * 0.14 - 0.001) s += T(10, r[0], r[1], { size: 14.5, bold: true, mono: true, color: r[2] }); });
+  if (t > 0.86) s += Rc(14, 230, 452, 52, C.greenL, C.green, 3, 10) + T(240, 263, "A flecha manda: exige perfil maior", { size: 19, bold: true, anchor: "middle", color: C.green });
   svg.innerHTML = s;
 }
 
 /* =============== MÓDULO 6 =============== */
 function diagBase(svg, kind, t) {
+  const r = CONFIG.ref, R = r.P / 2, a = r.L / 2;
   const sweep = clamp(t / 0.72, 0, 1), x0 = 95, x1 = 385, xm = 240, curX = x0 + sweep * (x1 - x0);
   const VB = 150, MB = 212, vamp = 28, mamp = 46;
-  let dec, dmf, vTxt, mTxt, mLbl;
+  let dec, dmf, mLbl;
   if (kind === "P") {
     dec = `M ${x0},${VB} L ${x0},${VB - vamp} ` + (curX <= xm ? `L ${curX},${VB - vamp} L ${curX},${VB} Z` : `L ${xm},${VB - vamp} L ${xm},${VB + vamp} L ${curX},${VB + vamp} L ${curX},${VB} Z`);
     const my = x => x <= xm ? MB + (x - x0) / (xm - x0) * mamp : MB + (x1 - x) / (x1 - xm) * mamp;
     dmf = `M ${x0},${MB} ` + (curX <= xm ? `L ${curX},${my(curX)} L ${curX},${MB} Z` : `L ${xm},${MB + mamp} L ${curX},${my(curX)} L ${curX},${MB} Z`);
-    mLbl = `Mmáx = P·L/4 = ${fmt(K.Mp)} kN·m`;
+    mLbl = `Mmáx = P·L/4 = ${fmt(K.Mp)} kN·m (= área do V)`;
   } else {
     const vy = x => VB - vamp * (1 - 2 * (x - x0) / (x1 - x0));
     let p = `M ${x0},${VB} L ${x0},${vy(x0)} `; for (let x = x0; x <= curX; x += 4) p += `L ${x},${vy(x)} `;
     dec = p + `L ${curX},${vy(curX)} L ${curX},${VB} Z`;
-    const my = x => { const s = (x - x0) / (x1 - x0); return MB + mamp * 4 * s * (1 - s); };
+    const my = x => { const q = (x - x0) / (x1 - x0); return MB + mamp * 4 * q * (1 - q); };
     let q = `M ${x0},${MB} `; for (let x = x0; x <= curX; x += 4) q += `L ${x},${my(x)} `;
     dmf = q + `L ${curX},${my(curX)} L ${curX},${MB} Z`;
-    mLbl = `Mmáx = q·L²/8 = ${fmt(K.Mq)} kN·m`;
+    mLbl = `Mmáx = q·L²/8 = ${fmt(K.Mq)} kN·m (= área do triângulo)`;
   }
-  const load = kind === "P" ? Ar(xm, 12, xm, 50, C.red, 5, 12) + T(xm + 12, 28, "P = 10 kN", { size: 15, bold: true, color: C.red, mono: true })
-    : distLoad(x0, x1, 24, 46, 10) + T(xm, 13, "q = 2,5 kN/m", { size: 14, bold: true, anchor: "middle", color: C.red, mono: true });
+  const load = kind === "P" ? Ar(xm, 12, xm, 50, C.red, 5, 12) + T(xm + 12, 28, `P = ${r.P} kN`, { size: 15, bold: true, color: C.red, mono: true })
+    : distLoad(x0, x1, 24, 46, 10) + T(xm, 13, `q = ${fmt(K.q)} kN/m`, { size: 14, bold: true, anchor: "middle", color: C.red, mono: true });
+  const pts = d => d.replace(/[MLZ]/g, "").replace(/\s+/g, " ").trim();
+  const sg = n => (n >= 0 ? "+" : "−") + fmt(Math.abs(n));
+  const vL = kind === "P" ? `${sg(R)} = Ay` : `${sg(R)} = Ay`;
+  const vR = kind === "P" ? `${sg(-R)} = Ay − P` : `${sg(-R)} = −By`;
+  const areaL = kind === "P" ? T(x0 + 12, VB - 8, `A = ${fmt(R, 0)}·${fmt(a, 0)} = ${fmt(R * a, 0)}`, { size: 14, bold: true, color: C.blue, mono: true }) : T(x0 + 8, VB - 5, `A = ${fmt(R * a / 2, 0)}`, { size: 13, bold: true, color: C.blue, mono: true });
+  const areaR = kind === "P" ? T(x1 - 12, VB + 20, `A = −${fmt(R, 0)}·${fmt(a, 0)} = −${fmt(R * a, 0)}`, { size: 14, bold: true, anchor: "end", color: C.blue, mono: true }) : T(x1 - 8, VB + 18, `A = −${fmt(R * a / 2, 0)}`, { size: 13, bold: true, anchor: "end", color: C.blue, mono: true });
   svg.innerHTML = `
     ${Ln(x0, 56, x1, 56, C.blue, 8)} ${load}
     ${pin(x0, 58)} ${roller(x1, 58)}
+    ${T(6, 24, `Ay = ${fmt(R, 0)} kN`, { size: 13, bold: true, color: C.green, mono: true })} ${T(474, 24, `By = ${fmt(R, 0)} kN`, { size: 13, bold: true, anchor: "end", color: C.green, mono: true })}
+    ${T(x0, 102, "x = 0", { size: 13, bold: true, anchor: "middle", color: C.grey })} ${T(xm, 102, `x = ${fmt(a, 0)} m`, { size: 13, bold: true, anchor: "middle", color: C.grey })} ${T(x1, 102, `x = ${fmt(r.L, 0)} m`, { size: 13, bold: true, anchor: "middle", color: C.grey })}
     ${T(8, VB + 5, "V", { size: 18, bold: true, color: C.blue })} ${Ln(x0, VB, x1, VB, C.line, 2)}
-    ${Pg(dec.replace(/[MLZ]/g, m => m === "M" ? "" : "").replace(/\s+/g, " ").trim(), C.blueL, C.blue, 3)}
+    ${Pg(pts(dec), C.blueL, C.blue, 3)}
     ${T(8, MB + 5, "M", { size: 18, bold: true, color: C.amber })} ${Ln(x0, MB, x1, MB, C.line, 2)}
-    ${Pg(dmf.replace(/[MLZ]/g, "").replace(/\s+/g, " ").trim(), C.amberL, C.amber, 3)}
-    ${kind === "P" ? (sweep > 0.15 ? T(x0 + 40, VB - vamp - 5, "+5,0", { size: 15, bold: true, color: C.blue, mono: true }) : "") + (sweep > 0.65 ? T(x1 - 40, VB + vamp + 18, "−5,0", { size: 15, bold: true, anchor: "end", color: C.blue, mono: true }) : "") : (sweep > 0.1 ? T(x0 + 8, VB - vamp - 5, "+5,0", { size: 15, bold: true, color: C.blue, mono: true }) : "") + (sweep > 0.85 ? T(x1 - 8, VB + vamp + 18, "−5,0", { size: 15, bold: true, anchor: "end", color: C.blue, mono: true }) : "")}
-    ${sweep >= 0.5 ? `<circle cx="${xm}" cy="${MB + mamp}" r="5" fill="${C.amber}"/>${T(xm, 294, mLbl + " (onde V = 0)", { size: 15, bold: true, anchor: "middle", color: C.amber, mono: true })}` : ""}
-    ${Ln(curX, 66, curX, MB + mamp + 4, C.grey, 1.5, "4 4")}`;
+    ${Pg(pts(dmf), C.amberL, C.amber, 3)}
+    ${sweep > (kind === "P" ? 0.3 : 0.15) ? areaL : ""} ${sweep > 0.85 ? areaR : ""}
+    ${sweep > 0.08 ? T(x0 + 6, VB - vamp - 6, vL, { size: 14, bold: true, color: C.blue, mono: true }) : ""}
+    ${sweep > 0.9 ? T(x1 - 6, VB + vamp + 18, vR, { size: 14, bold: true, anchor: "end", color: C.blue, mono: true }) : ""}
+    ${sweep >= 0.5 ? `<circle cx="${xm}" cy="${MB + mamp}" r="5" fill="${C.amber}"/>${T(xm, 294, mLbl, { size: 14, bold: true, anchor: "middle", color: C.amber, mono: true })}` : ""}
+    ${Ln(curX, 108, curX, MB + mamp + 4, C.grey, 1.5, "4 4")}`;
 }
 const rDiagP = (svg, t) => diagBase(svg, "P", t);
 const rDiagQ = (svg, t) => diagBase(svg, "Q", t);
 
-function rDimens(svg, t) {
-  const step = t < 0.15 ? 1 : t < 0.3 ? 2 : t < 0.45 ? 3 : t < 0.6 ? 4 : t < 0.75 ? 5 : 6;
-  const R = CONFIG.ref, p = R.perfil;
-  const cards = [
-    ["1 DADOS", `L = ${R.L} m · P = ${R.P} kN`, `I ${p.d}×${p.bf}×${p.tf}×${p.tw}`, C.blue],
-    ["2 MOMENTO", `P·L/4 + peso próprio`, `M = ${fmt(K.Mtot, 2)} kN·m`, C.amber],
-    ["3 MÓDULO", `Wexig = M/σadm`, `${fmt(K.WreqRef, 0)} ≤ ${fmt(K.W / 1e3)} cm³ ✓`, C.blue],
-    ["4 TENSÃO E FS", `σ = ${fmt(K.sigTot, 0)} MPa`, `FS = ${fmt(K.FS)} ≥ ${R.fsAdm} ✓`, C.red],
-    ["5 FLECHA", `δ = ${fmt(K.dTot)} mm`, `≤ L/${R.flechaLim} = ${fmt(K.dLim)} ✓`, C.red],
-    ["6 USO", `σ ${fmt(K.sigTot / K.sigAdm * 100, 0)}% · δ ${fmt(K.dTot / K.dLim * 100, 0)}%`, "a flecha governa", C.green]
+/* ---- tela de cálculo (reações + V e M por trecho) ---- */
+function calcScreen(svg, t, kind) {
+  const r = CONFIG.ref, L = r.L, P = r.P, a = L / 2, R = P / 2, q = K.q;
+  const x0 = 100, x1 = 380, xm = 240, yb = 40, f0 = n => fmt(n, 0), f1 = n => fmt(n, 1);
+  let s = Ln(x0, yb, x1, yb, C.blue, 8);
+  s += kind === "P" ? Ar(xm, 6, xm, yb - 6, C.red, 4, 11) + T(xm + 10, 20, `P = ${P} kN`, { size: 15, bold: true, color: C.red, mono: true })
+    : distLoad(x0, x1, 18, yb - 6, 10) + T(xm, 12, `q = ${fmt(q)} kN/m`, { size: 14, bold: true, anchor: "middle", color: C.red, mono: true });
+  s += pin(x0, yb + 4) + roller(x1, yb + 4);
+  s += T(x0 - 38, 64, "A", { size: 17, bold: true, anchor: "middle" }) + T(x1 + 38, 64, "B", { size: 17, bold: true, anchor: "middle" });
+  s += Ln(x0, 90, x1, 90, C.grey, 1.5) + [x0, xm, x1].map(x => Ln(x, 84, x, 96, C.grey, 1.5)).join("");
+  s += T((x0 + xm) / 2, 86, `${f0(a)} m`, { size: 13, bold: true, anchor: "middle", color: C.grey }) + T((xm + x1) / 2, 86, `${f0(a)} m`, { size: 13, bold: true, anchor: "middle", color: C.grey });
+  const rows = kind === "P" ? [
+    [`1 REAÇÕES  (Ax, Ay, By)`, "h"],
+    [`ΣFx = 0  →  Ax = 0`, C.green],
+    [`ΣMA = 0:  By·${f0(L)} − ${P}·${f0(a)} = 0  →  By = ${f0(R)} kN`, C.green],
+    [`ΣFy = 0:  Ay + ${f0(R)} − ${P} = 0  →  Ay = ${f0(R)} kN`, C.green],
+    [`2 ESFORÇOS POR TRECHO`, "h"],
+    [`0 ≤ x < ${f0(a)}:  V = Ay = +${f0(R)} kN;  M = ${f0(R)}·x`, C.blue],
+    [`2 < x ≤ ${f0(L)}:  V = ${f0(R)} − ${P} = −${f0(R)} kN;  M = ${f0(R)}x − ${P}(x−${f0(a)})`, C.blue],
+    [`x = ${f0(a)}: M = ${f0(R)}·${f0(a)} = ${f0(R * a)} kN·m  |  x = ${f0(L)}: M = 0 ✓`, C.blue],
+    [`Mmáx = ${f0(R * a)} kN·m onde V muda de sinal`, C.amber]
+  ] : [
+    [`1 REAÇÕES  (Ax, Ay, By)`, "h"],
+    [`Q = q·L = ${fmt(q)}·${f0(L)} = ${P} kN, aplicada em x = ${f0(a)} m`, C.green],
+    [`ΣMA = 0:  By·${f0(L)} − ${P}·${f0(a)} = 0  →  By = ${f0(R)} kN`, C.green],
+    [`ΣFy = 0:  Ay = ${P} − ${f0(R)} = ${f0(R)} kN   (Ax = 0)`, C.green],
+    [`2 ESFORÇOS  (corte em x)`, "h"],
+    [`V(x) = Ay − q·x = ${f0(R)} − ${fmt(q)}·x`, C.blue],
+    [`V = 0  →  x = ${f0(R)}/${fmt(q)} = ${f0(a)} m  (V(${f0(L)}) = −${f0(R)} kN)`, C.blue],
+    [`M(x) = ${f0(R)}·x − ${fmt(q / 2, 2)}·x²  →  M(${f0(a)}) = ${f0(R * a - q / 2 * a * a)} kN·m`, C.blue],
+    [`Mmáx = q·L²/8 = ${f0(K.Mq)} kN·m  (parábola)`, C.amber]
   ];
-  let s = "";
-  cards.forEach((c, i) => {
-    const col = i % 2, row = Math.floor(i / 2), x = 12 + col * 236, y = 8 + row * 96, on = step >= i + 1;
-    s += `<g opacity="${on ? 1 : 0.18}">${Rc(x, y, 224, 86, i === 5 && on ? C.greenL : "#fff", c[3], 3, 10)}
-      ${T(x + 12, y + 22, c[0], { size: 14, bold: true, color: c[3] })}
-      ${T(x + 12, y + 47, c[1], { size: 16, bold: true, mono: true })}
-      ${T(x + 12, y + 72, c[2], { size: 16, bold: true, mono: true, color: c[3] })}</g>`;
+  const ys = [112, 131, 150, 169, 192, 211, 230, 249, 280];
+  rows.forEach((rw, i) => {
+    if (t < i * 0.105 - 0.001) return;
+    if (rw[1] === "h") s += T(10, ys[i], rw[0], { size: 13, bold: true, color: C.grey });
+    else s += T(10, ys[i], rw[0], { size: 14.5, bold: true, mono: true, color: rw[1] });
   });
   svg.innerHTML = s;
 }
+const rCalcP = (svg, t) => calcScreen(svg, t, "P");
+const rCalcQ = (svg, t) => calcScreen(svg, t, "Q");
+
+/* ---- telas 3D: viga real em perspectiva + diagramas V e M alinhados ---- */
+function viga3D(svg, kind, t) {
+  const r = CONFIG.ref, R = r.P / 2, isP = kind === "P";
+  const x0 = 70, x1 = 392, xm = (x0 + x1) / 2, ox = 22, oy = -12;     // oy < 0: profundidade sobe
+  const yc = 88, H = 28, tf = 6, D = 13;                              // D = flecha exagerada (unid. SVG)
+  const bend = prog(t, 0.04, 0.28), sweep = prog(t, 0.25, 0.75), tag = t > 0.8;
+  const X = s => x0 + s * (x1 - x0);
+  const shape = s => isP
+    ? (s <= 0.5 ? 3 * s - 4 * s ** 3 : 3 * (1 - s) - 4 * (1 - s) ** 3)
+    : 3.2 * (s - 2 * s ** 3 + s ** 4);
+  const dy = s => bend * D * shape(s);
+  const yT = s => yc - H / 2 + dy(s), yB = s => yc + H / 2 + dy(s);
+  const N = 36, S = Array.from({ length: N + 1 }, (_, i) => i / N);
+  const P2 = a => a.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  const band = (f1, f2, ex = 0, ey = 0) =>   // faixa entre duas curvas (com deslocamento de profundidade)
+    P2(S.map(s => [X(s) + ex, f1(s) + ey]).concat(S.slice().reverse().map(s => [X(s) + ex, f2(s) + ey])));
+  const SURF = "#EFF6FF", WEB = "#BFDBFE", END = "#93C5FD";
+
+  /* --- viga em perspectiva (alma recuada, mesas com profundidade) --- */
+  let s = Pg(band(s => yT(s) + tf, s => yB(s) - tf, ox / 2, oy / 2), WEB, C.blue, 2);                 // alma
+  s += Pg(P2(S.map(q => [X(q), yB(q) - tf]).concat(S.slice().reverse().map(q => [X(q) + ox / 2, yB(q) - tf + oy / 2]))), SURF, C.blue, 2); // mesa inf. (topo)
+  s += Pg(band(q => yB(q) - tf, q => yB(q)), C.blueL, C.blue, 3);                                      // mesa inf. (frente)
+  s += Pg(`${x1},${yB(1) - tf} ${x1 + ox},${yB(1) - tf + oy} ${x1 + ox},${yB(1) + oy} ${x1},${yB(1)}`, END, C.blue, 2);   // topo da mesa inf. (fim)
+  s += Pg(`${x1},${yT(1)} ${x1 + ox},${yT(1) + oy} ${x1 + ox},${yT(1) + tf + oy} ${x1},${yT(1) + tf}`, END, C.blue, 2);    // fim mesa sup.
+  s += Pg(P2(S.map(q => [X(q), yT(q)]).concat(S.slice().reverse().map(q => [X(q) + ox, yT(q) + oy]))), SURF, C.blue, 3);   // mesa sup. (topo)
+  s += Pg(band(q => yT(q), q => yT(q) + tf), C.blueL, C.blue, 3);                                      // mesa sup. (frente)
+  s += pin(x0, yB(0)) + roller(x1, yB(1));
+
+  /* --- carga --- */
+  const tipY = q => yT(q) + oy / 2 - 1, cx = q => X(q) + ox / 2;
+  if (isP) {
+    s += Ar(cx(0.5), 30, cx(0.5), tipY(0.5), C.red, 5, 12) + T(cx(0.5) + 14, 30, `P = ${r.P} kN`, { size: 15, bold: true, color: C.red, mono: true });
+  } else {
+    s += Ln(cx(0), 38, cx(1), 38, C.red, 3);
+    for (let i = 0; i <= 10; i++) { const q = i / 10; s += Ar(cx(q), 38, cx(q), tipY(q), C.red, 2.5, 8); }
+    s += T(cx(0.5), 22, `q = ${fmt(K.q)} kN/m`, { size: 14, bold: true, anchor: "middle", color: C.red, mono: true });
+  }
+  s += T(8, 18, isP ? "Ex.: viga de ponte rolante" : "Ex.: viga de mezanino", { size: 13, bold: true, color: C.grey });
+  s += T(x0, 150, `Ay = ${fmt(R, 0)} kN`, { size: 13, bold: true, anchor: "middle", color: C.green, mono: true });
+  s += T(x1, 158, `By = ${fmt(R, 0)} kN`, { size: 13, bold: true, anchor: "middle", color: C.green, mono: true });
+
+  /* --- setas apontando tópicos (aparecem no fim) --- */
+  if (tag) {
+    s += T(100, 134, "Cortante máx.", { size: 13.5, bold: true, color: C.blue }) + Ar(112, 121, x0 + 28, yB(0.04) + 1, C.blue, 2.5, 9);
+    s += T(245, 146, "Flecha máx.", { size: 13.5, bold: true, anchor: "middle", color: C.red }) + Ar(xm, 132, xm, yB(0.5) + 2, C.red, 2.5, 9);
+    s += T(300, 134, "Momento máx.", { size: 13.5, bold: true, color: C.amber }) + Ar(312, 121, X(0.6), yB(0.6) + 1, C.amber, 2.5, 9);
+  }
+
+  /* --- diagramas V e M alinhados com a viga --- */
+  const VB = 194, MB = 234, va = 20, ma = 34, cut = sweep;
+  const dV = isP
+    ? (cut <= 0.5 ? [[0, 1], [cut, 1]] : [[0, 1], [0.5, 1], [0.5, -1], [cut, -1]])
+    : [[0, 1], [cut, 1 - 2 * cut]];
+  const dM = [];
+  for (let i = 0; i <= 40; i++) { const q = cut * i / 40; dM.push([q, isP ? (q <= 0.5 ? 2 * q : 2 * (1 - q)) : 4 * q * (1 - q)]); }
+  if (isP && cut > 0.5) dM.splice(dM.findIndex(p => p[0] > 0.5), 0, [0.5, 1]);
+  s += T(8, VB + 6, "V", { size: 18, bold: true, color: C.blue }) + Ln(x0, VB, x1, VB, C.line, 2);
+  s += Pg(P2([[x0, VB]].concat(dV.map(p => [X(p[0]), VB - va * p[1]]), [[X(cut), VB]])), C.blueL, C.blue, 3);
+  s += T(8, MB + 6, "M", { size: 18, bold: true, color: C.amber }) + Ln(x0, MB, x1, MB, C.line, 2);
+  s += Pg(P2([[x0, MB]].concat(dM.map(p => [X(p[0]), MB + ma * p[1]]), [[X(cut), MB]])), C.amberL, C.amber, 3);
+  if (sweep > 0.1) s += T(x0 + 6, VB - va - 5, `+${fmt(R, 0)} kN`, { size: 13, bold: true, color: C.blue, mono: true });
+  if (sweep > 0.92) s += T(x1 - 6, VB + va + 15, `−${fmt(R, 0)} kN`, { size: 13, bold: true, anchor: "end", color: C.blue, mono: true });
+  if (sweep > 0.55) s += `<circle cx="${xm}" cy="${MB + ma}" r="5" fill="${C.amber}"/>`;
+  if (tag) {
+    const Mx = isP ? K.Mp : K.Mq;
+    s += T(262, 288, `Mmáx = ${fmt(Mx)} kN·m (meio)`, { size: 14, bold: true, color: C.amber, mono: true }) + Ar(258, 279, xm + 4, MB + ma + 3, C.amber, 2.5, 9);
+    s += T(x1 + 8, VB - 6, "Vmáx", { size: 13, bold: true, color: C.blue, mono: true }) + T(x1 + 8, VB + 9, `${fmt(R, 0)} kN`, { size: 13, bold: true, color: C.blue, mono: true });
+  }
+  if (sweep < 0.98) s += Ln(X(cut), 160, X(cut), MB + ma + 4, C.grey, 1.5, "4 4");
+  svg.innerHTML = s;
+}
+const rViga3DP = (svg, t) => viga3D(svg, "P", t);
+const rViga3DQ = (svg, t) => viga3D(svg, "Q", t);
+
 
 function rCivilProd(svg, t) {
   const g = prog(t, 0.05, 0.6), maxM = K.m2, maxF = K.FS2;
@@ -574,5 +674,5 @@ function rConclusao(svg, t) {
   svg.innerHTML = s;
 }
 
-window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rDeducao, rTensoes, rHooke, rEnsaio, rAltura, rSecoes, rMezanino, rDiagP, rDiagQ, rDimens, rCivilProd, rConclusao };
+window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rDeducao, rTensoes, rHooke, rEnsaio, rAltura, rMiolo, rMezanino, rDiagP, rDiagQ, rCalcP, rCalcQ, rViga3DP, rViga3DQ, rCivilProd, rConclusao };
 window.K = K;

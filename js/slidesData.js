@@ -21,14 +21,12 @@ const CONFIG = {
   maquete: { L: 300, b: 25, h: 3, E: 3000, massas: [200, 400, 600], medido: [null, null, null] },
   // Ensaio de 4 pontos (valores ilustrativos — trocar pelos dados do laboratório)
   concreto: { b: 150, h: 150, L: 450, a: 150, fct: 4.5, Ec: 27000 },
-  // Seções com mesma massa e mesma altura (mm)
-  secoes: {
-    rect: { b: 10, h: 100 },
-    tub:  { h: 100, b: 50, t: 3.5 },
-    I:    { h: 100, b: 50, tf: 6.5, tw: 4 }
-  },
+  // Régua (módulo 5, slide 1) — dados do PDF do Integrante 5
+  regua: { L: 300, F: 10, E: 2000, b: 30, h: 2 },   // mm, N, MPa
+  // Remoção do miolo ocioso (módulo 5, slide 3) — cm
+  miolo: { H: 20, b: 10, tf: 2, tw: 1.6 },
   // Mezanino
-  mezanino: { L: 5, q: 9, flechaLim: 350 }
+  mezanino: { L: 5, q: 9, flechaLim: 350, sigAdm: 166 }   // m, kN/m, L/350, MPa
 };
 
 const MODULES = [
@@ -43,12 +41,9 @@ const MODULES = [
 // key = instante (0–1) em que a animação aparece "completa" quando está pausada.
 const SCREENS = [
   /* ---------- MÓDULO 1 — Histórico ---------- */
-  { id: "s11", mod: 1, title: "Régua deitada dobra. Em pé, não.", line: "Três perguntas: resiste? deforma? gasta menos aço?",
-    render: "rRuler", key: 0.5,
-    notes: ["Abrir com a pergunta da régua (voltamos nela no módulo 5).", "Anunciar as 3 perguntas do seminário. Não listar os módulos."] },
   { id: "s12", mod: 1, title: "Quatro marcos da flexão", line: "Cada um corrigiu o anterior.",
     render: "rTimeline", key: 0.95,
-    notes: ["Uma frase por marco, só pelo que corrigiu do anterior.", "Galileu 1638 → Euler-Bernoulli ~1750 → Navier 1826 → Tacoma 1940."] },
+    notes: ["Abertura: apresentar o tema e as 3 perguntas do seminário (resiste? deforma? gasta menos aço?). Não listar os módulos.", "Uma frase por marco, só pelo que corrigiu do anterior.", "Galileu 1638 → Euler-Bernoulli ~1750 → Navier 1826 → Tacoma 1940."] },
   { id: "s13", mod: 1, title: "Galileu errou por um fator 3", line: "Elástico: σ·b·h²/6, não σ·b·h²/2.",
     render: "rGalileu", key: 0.9,
     notes: ["Galileu: tração uniforme, giro na borda (M = σ·b·h²/2).", "Elástico: σ linear, compressão em cima, LN no centroide (σ·b·h²/6).", "(1/2)/(1/6) = 3: superestimava a resistência 3×."] },
@@ -72,9 +67,6 @@ const SCREENS = [
   { id: "s25", mod: 2, title: "Engaste: 3 reações", line: "Rx, Ry e momento M.",
     render: "rEngaste", key: 0.5,
     notes: ["Marquise: P = 2 kN na ponta, L = 1,5 m → M = 3,0 kN·m.", "Rx = 0 porque não há carga horizontal.", "Fechar: contar reações (3 equações no plano): = 3 isostática; > 3 hiperestática."] },
-  { id: "s26", mod: 2, title: "Apoio de ponte na prática", line: "Neoprene fretado: aproxima um apoio móvel.",
-    photo: "img/apoio-ponte.jpg", key: 0.5,
-    notes: ["Foto real. Deforma por cisalhamento e gira, mas transmite pequena força horizontal.", "O rolete é o caso ideal. Citar a fonte da imagem."] },
 
   /* ---------- MÓDULO 3 — Cargas e demonstração ---------- */
   { id: "s31", mod: 3, title: "Pontual × distribuída", line: "Mesma carga total, metade do momento.",
@@ -102,33 +94,42 @@ const SCREENS = [
     notes: ["Entre as cargas: V = 0 e M constante (flexão pura).", "Pruptura ≈ 34 kN → fct,f = 4,5 MPa (ilustrativo; usar dados reais). Norma do ensaio: NBR 12142; projeto: NBR 6118.", "Por isso o aço na face tracionada."] },
 
   /* ---------- MÓDULO 5 — Seções e otimização ---------- */
-  { id: "s51", mod: 5, title: "A altura manda: I = b·h³/12", line: "Régua em pé: 69× mais rígida.",
+  { id: "s51", mod: 5, title: "A altura manda: I = b·h³/12", line: "Régua em pé: 225× mais rígida.",
     render: "rRuler", key: 0.5,
-    notes: ["Voltar à régua da abertura. Razão em pé/deitada = (h/b)² = (25/3)² ≈ 69.", "Régua em pé tombaria: apoiar lateralmente na demonstração."] },
-  { id: "s52", mod: 5, title: "Dobrar h: I fica 8×", line: "Dobrar b só dobra I.",
+    notes: ["Dados: L = 300 mm, F = 10 N, E = 2000 MPa; seção 30 × 2 mm.", "Deitada: I = 30·2³/12 = 20 mm⁴ → δ = 140,6 mm (alta deformação).", "Em pé: I = 2·30³/12 = 4 500 mm⁴ (225× maior) → δ = 0,62 mm (quase imperceptível).", "225 = (h/b)² = 15². Mesma massa, mesmo material: só mudou a orientação."] },
+  { id: "s52", mod: 5, title: "Efeito de dobrar b e h", line: "A altura tem impacto cúbico.",
     render: "rAltura", key: 0.5,
-    notes: ["h³: 2³ = 8. Corrigido: NÃO é ×4."] },
-  { id: "s53", mod: 5, title: "Três seções, mesma massa", line: "Wx: 16,7 · 25,7 · 32,8 cm³.",
-    render: "rSecoes", key: 0.95,
-    notes: ["Dizer uma vez: W do perfil laminado ≠ Wx = I/c (módulo de resistência).", "Perfil I vence no eixo forte; tubular no eixo fraco e na torção.", "Mesmo Wx e mesma altura: perfil I usa 49% menos aço."] },
-  { id: "s54", mod: 5, title: "Mezanino: a flecha manda", line: "NBR 8800 · vão 5 m.",
-    render: "rMezanino", key: 0.95,
-    notes: ["M = 28,1 kN·m → Wx ≥ 169 cm³ por tensão, mas I ≥ 2 563 cm⁴ por flecha.", "Racks de perfis formados a frio: NBR 14762. Conferir sobrecarga (NBR 6120) e limites de flecha."] },
+    notes: ["Dobrar só b: I × 2. Dobrar só h: (2h)³ = 8·h³ → I × 8.", "Corrigir o que estava errado antes: NÃO é × 4."] },
+  { id: "s53", mod: 5, title: "Remoção do miolo ocioso", line: "Mesma altura H = 20 cm.",
+    render: "rMiolo", key: 0.97,
+    notes: ["Maciça 10×20: A = 200 cm², I = 6 667 cm⁴, W = 667 cm³.", "Perfil I (mesas 10×2, alma 1,6): A = 65,6 cm² (−67%); I = 6 667 − 2 867 = 3 800 cm⁴ (−43%); W = 380 cm³.", "W/A: 5,79 cm contra 3,34 cm → ganho de +74% em eficiência.", "Fala-chave: o perfil I sacrifica pouca inércia (zona de baixa tensão) para cortar dois terços do peso e do custo de material.", "Dizer uma vez: W do perfil laminado ≠ W = I/c (módulo de resistência)."] },
+  { id: "s54", mod: 5, title: "Mezanino: a flecha manda", line: "Viga biapoiada, carga distribuída (NBR 8800).",
+    render: "rMezanino", key: 0.97,
+    notes: ["Dados: L = 5 m, q = 9 kN/m → M = q·L²/8 = 28,1 kN·m.", "Resistência: Wx ≥ 2 810 / 16,6 = 169 cm³ (perfil menor).", "Deformação: flecha máx. L/350 = 1,43 cm → I ≥ 5·q·L³·350/(384·E) = 2 563 cm⁴ (perfil maior).", "A flecha manda: exige perfil maior para não ceder além do limite."] },
 
   /* ---------- MÓDULO 6 — Diagramas e síntese ---------- */
-  { id: "s61", mod: 6, title: "Diagramas V e M", line: "M máximo onde V = 0.",
+  { id: "s61", mod: 6, title: "Carga pontual: cálculo", line: "Reações → V → M. Passo a passo.",
+    render: "rCalcP", key: 0.97,
+    notes: ["Primeiro as reações: ΣFx = 0 → Ax = 0; ΣMA = 0 → By = 5 kN; ΣFy = 0 → Ay = 5 kN.", "Depois cortamos a viga em x: de 0 a 2 m, V = Ay = +5 e M = 5x. Passando a carga, V = 5 − 10 = −5.", "M(2) = 10 kN·m. Conferência: M(4) = 0.", "Dica: a distância 2 m é o braço da carga em relação ao apoio A."] },
+  { id: "s62", mod: 6, title: "Diagramas V e M: pontual", line: "A área do V constrói o M.",
     render: "rDiagP", key: 0.85,
-    notes: ["Diagrama pré-calculado: narrar, não calcular do zero.", "dM/dx = V. V = ±5 kN com salto no meio; M sobe até 10 kN·m."] },
-  { id: "s62", mod: 6, title: "Carga distribuída", line: "V reta, M parábola.",
+    notes: ["V constante entre apoio e carga (q = 0) → retângulo. Área = 5·2 = 10 = M(2).", "No meio, V salta 10 kN (o valor da carga). Depois outro retângulo, área −10.", "M: retas (V constante → inclinação constante). Pico onde V = 0 ou muda de sinal."] },
+  { id: "s63", mod: 6, title: "Carga distribuída: cálculo", line: "A carga vira uma resultante Q.",
+    render: "rCalcQ", key: 0.97,
+    notes: ["Para as reações, a carga distribuída vira Q = q·L = 10 kN no centro (x = 2 m).", "V(x) = Ay − q·x: reta com inclinação −q. Zero em x = 2 m.", "M(x) = 5x − 1,25x²: parábola. M(2) = 5 kN·m = q·L²/8."] },
+  { id: "s64", mod: 6, title: "Diagramas V e M: distribuída", line: "V reta (2 triângulos), M parábola.",
     render: "rDiagQ", key: 0.85,
-    notes: ["Mesma ideia: V cruza o zero no meio; Mmáx = q·L²/8 = 5,0 kN·m."] },
-  { id: "s63", mod: 6, title: "Dimensionamento em 6 passos", line: "Critério simplificado (tensão admissível).",
-    render: "rDimens", key: 0.95,
-    notes: ["Integrante 4 comenta o passo 3–4 (30 s). Integrante 5 comenta a escolha do perfil (30 s).", "A NBR 8800 usa estados-limites; cisalhamento e flambagem lateral ficam fora deste exemplo.", "Perfil I 160×100×5×4 é hipotético: trocar por um de catálogo."] },
-  { id: "s64", mod: 6, title: "Civil × Produção", line: "O melhor perfil é o mais leve que passa.",
+    notes: ["V é reta porque a carga é constante (dV/dx = −q). Cruza zero no meio: dois triângulos.", "Cada triângulo: ½·2·5 = 5 kN·m. Somando as áreas: +5 − 5 = 0, por isso M volta a zero.", "M é parábola (grau 2): inclinação de M = V, que varia linearmente."] },
+  { id: "s65", mod: 6, title: "Viga real 3D: carga pontual", line: "Cortante máximo no apoio, momento máximo no meio.",
+    render: "rViga3DP", key: 0.85,
+    notes: ["Mostrar a viga em perspectiva: apoios nas pontas, carga no meio, flecha exagerada.", "Setas apontam: apoio (reação), cortante máximo (perto do apoio → alma trabalha), momento máximo (no meio → abas trabalham), flecha (no meio).", "Exemplo real: viga de ponte rolante — a roda da ponte é a carga pontual que se move.", "Cortante é máximo nos apoios e zero no meio; momento é zero nos apoios e máximo no meio. Distribuições opostas."] },
+  { id: "s66", mod: 6, title: "Viga real 3D: carga distribuída", line: "V triângulo, M parábola, flecha no meio.",
+    render: "rViga3DQ", key: 0.85,
+    notes: ["Mesma viga, agora com carga distribuída (peso de equipamentos, pessoas, neve).", "V cai linearmente do apoio ao meio; M é parábola com pico no meio.", "Comparação: mesma carga total, M cai pela metade (10 → 5 kN·m) e a flecha também.", "Exemplo real: viga de mezanino — carga distribuída, flecha manda no dimensionamento."] },
+  { id: "s67", mod: 6, title: "Civil × Produção", line: "O melhor perfil é o mais leve que passa.",
     render: "rCivilProd", key: 0.95,
     notes: ["Perfil folgado: +34% de massa e FS = 3,5. Segurança (Civil) e economia (Produção) no mesmo cálculo."] },
-  { id: "s65", mod: 6, title: "Conclusão", line: "Uma ideia de cada integrante.",
+  { id: "s68", mod: 6, title: "Conclusão", line: "Uma ideia de cada integrante.",
     render: "rConclusao", key: 0.97,
     notes: ["Cada integrante diz a própria frase (~10 s), na ordem. Integrante 1 fecha:", "\"Uma viga bem projetada é segura (Civil) e leve (Produção). Estamos abertos às perguntas.\""] }
 ];

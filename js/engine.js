@@ -102,26 +102,26 @@ const K = (() => {
 })();
 
 /* =============== MÓDULO 1 =============== */
-function rRuler(svg, t) {
-  const g = CONFIG.regua, w = hold(t);
+function rRuler(svg, t, revealed) {
+  const g = CONFIG.regua, w = revealed ? hold(t) : 0;
   const Ifl = g.b * g.h ** 3 / 12, Iup = g.h * g.b ** 3 / 12;
   const dFl = g.F * g.L ** 3 / (48 * g.E * Ifl), dUp = g.F * g.L ** 3 / (48 * g.E * Iup);
   const bF = w * 34, bU = w * 0.8, y0 = 146;
   const col = (cx, c, title, dims, sec, stroke, bend, iLine, iVal, dVal, sub) => `
-    ${T(cx, 44, title, { size: 16, bold: true, anchor: "middle", color: c })}
-    ${sec}
-    ${T(cx, 106, dims, { size: 13, bold: true, anchor: "middle", color: C.grey, mono: true })}
+    ${revealed ? T(cx, 44, title, { size: 16, bold: true, anchor: "middle", color: c }) : ""}
+    ${revealed ? sec : ""}
+    ${revealed ? T(cx, 106, dims, { size: 13, bold: true, anchor: "middle", color: C.grey, mono: true }) : ""}
     <path d="M ${cx - 85},${y0} Q ${cx},${y0 + bend * 2} ${cx + 85},${y0}" fill="none" stroke="${c}" stroke-width="${stroke}" stroke-linecap="round"/>
     ${pin(cx - 85, y0 + 4)} ${roller(cx + 85, y0 + 4)}
-    ${Ar(cx, 108, cx, y0 - 8 + bend, C.red, 4, 11)} ${T(cx + 10, 122, `F = ${g.F} N`, { size: 13, bold: true, color: C.red, mono: true })}
+    ${revealed ? `${Ar(cx, 108, cx, y0 - 8 + bend, C.red, 4, 11)} ${T(cx + 10, 122, `F = ${g.F} N`, { size: 13, bold: true, color: C.red, mono: true })}
     ${T(cx - 112, 196, iLine, { size: 13.5, bold: true, mono: true })}
     ${T(cx - 112, 214, iVal, { size: 13.5, bold: true, mono: true, color: c })}
     ${T(cx - 112, 232, "δ = F·L³/(48·E·I)", { size: 13.5, bold: true, mono: true, color: C.grey })}
     ${Rc(cx - 90, 240, 180, 52, "#fff", c, 3, 8)}
     ${T(cx, 266, dVal, { size: 20, bold: true, anchor: "middle", mono: true, color: c })}
-    ${T(cx, 284, sub, { size: 13, anchor: "middle", color: C.grey })}`;
+    ${T(cx, 284, sub, { size: 13, anchor: "middle", color: C.grey })}` : ""}`;
   svg.innerHTML = `
-    ${T(240, 18, `L = ${g.L} mm · F = ${g.F} N · E = ${fmtI(g.E)} MPa`, { size: 14.5, bold: true, anchor: "middle", mono: true })}
+    ${revealed ? T(240, 18, `L = ${g.L} mm · F = ${g.F} N · E = ${fmtI(g.E)} MPa`, { size: 14.5, bold: true, anchor: "middle", mono: true }) : ""}
     ${Ln(240, 26, 240, 292, C.mid, 3, "6 6")}
     ${col(120, C.red, "1 · RÉGUA DEITADA", `b = ${g.b} · h = ${g.h} mm`, Rc(102, 64, g.b * 1.2, g.h * 1.2, C.redL, C.red, 2), 5, bF,
       `I = b·h³/12 = ${g.b}·${g.h}³/12`, `I = ${fmtI(Ifl)} mm⁴ (baixa inércia)`, `δ = ${fmt(dFl * w, 1)} mm`, "alta deformação")}
@@ -565,95 +565,6 @@ function calcScreen(svg, t, kind) {
 const rCalcP = (svg, t) => calcScreen(svg, t, "P");
 const rCalcQ = (svg, t) => calcScreen(svg, t, "Q");
 
-/* ---- telas 3D: viga real em perspectiva + diagramas V e M alinhados ---- */
-function viga3D(svg, kind, t) {
-  const r = CONFIG.ref, R = r.P / 2, isP = kind === "P";
-  const x0 = 70, x1 = 392, xm = (x0 + x1) / 2, ox = 22, oy = -12;     // oy < 0: profundidade sobe
-  const yc = 88, H = 28, tf = 6, D = 13;                              // D = flecha exagerada (unid. SVG)
-  const bend = prog(t, 0.04, 0.28), sweep = prog(t, 0.25, 0.75), tag = t > 0.8;
-  const X = s => x0 + s * (x1 - x0);
-  const shape = s => isP
-    ? (s <= 0.5 ? 3 * s - 4 * s ** 3 : 3 * (1 - s) - 4 * (1 - s) ** 3)
-    : 3.2 * (s - 2 * s ** 3 + s ** 4);
-  const dy = s => bend * D * shape(s);
-  const yT = s => yc - H / 2 + dy(s), yB = s => yc + H / 2 + dy(s);
-  const N = 36, S = Array.from({ length: N + 1 }, (_, i) => i / N);
-  const P2 = a => a.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-  const band = (f1, f2, ex = 0, ey = 0) =>   // faixa entre duas curvas (com deslocamento de profundidade)
-    P2(S.map(s => [X(s) + ex, f1(s) + ey]).concat(S.slice().reverse().map(s => [X(s) + ex, f2(s) + ey])));
-  const SURF = "#EFF6FF", WEB = "#BFDBFE", END = "#93C5FD";
-
-  /* --- viga em perspectiva (alma recuada, mesas com profundidade) --- */
-  let s = Pg(band(s => yT(s) + tf, s => yB(s) - tf, ox / 2, oy / 2), WEB, C.blue, 2);                 // alma
-  s += Pg(P2(S.map(q => [X(q), yB(q) - tf]).concat(S.slice().reverse().map(q => [X(q) + ox / 2, yB(q) - tf + oy / 2]))), SURF, C.blue, 2); // mesa inf. (topo)
-  s += Pg(band(q => yB(q) - tf, q => yB(q)), C.blueL, C.blue, 3);                                      // mesa inf. (frente)
-  s += Pg(`${x1},${yB(1) - tf} ${x1 + ox},${yB(1) - tf + oy} ${x1 + ox},${yB(1) + oy} ${x1},${yB(1)}`, END, C.blue, 2);   // topo da mesa inf. (fim)
-  s += Pg(`${x1},${yT(1)} ${x1 + ox},${yT(1) + oy} ${x1 + ox},${yT(1) + tf + oy} ${x1},${yT(1) + tf}`, END, C.blue, 2);    // fim mesa sup.
-  s += Pg(P2(S.map(q => [X(q), yT(q)]).concat(S.slice().reverse().map(q => [X(q) + ox, yT(q) + oy]))), SURF, C.blue, 3);   // mesa sup. (topo)
-  s += Pg(band(q => yT(q), q => yT(q) + tf), C.blueL, C.blue, 3);                                      // mesa sup. (frente)
-  s += pin(x0, yB(0)) + roller(x1, yB(1));
-
-  /* --- carga --- */
-  const tipY = q => yT(q) + oy / 2 - 1, cx = q => X(q) + ox / 2;
-  if (isP) {
-    s += Ar(cx(0.5), 30, cx(0.5), tipY(0.5), C.red, 5, 12) + T(cx(0.5) + 14, 30, `P = ${r.P} kN`, { size: 15, bold: true, color: C.red, mono: true });
-  } else {
-    s += Ln(cx(0), 38, cx(1), 38, C.red, 3);
-    for (let i = 0; i <= 10; i++) { const q = i / 10; s += Ar(cx(q), 38, cx(q), tipY(q), C.red, 2.5, 8); }
-    s += T(cx(0.5), 22, `q = ${fmt(K.q)} kN/m`, { size: 14, bold: true, anchor: "middle", color: C.red, mono: true });
-  }
-  s += T(8, 18, isP ? "Ex.: viga de ponte rolante" : "Ex.: viga de mezanino", { size: 13, bold: true, color: C.grey });
-  s += T(x0, 150, `Ay = ${fmt(R, 0)} kN`, { size: 13, bold: true, anchor: "middle", color: C.green, mono: true });
-  s += T(x1, 158, `By = ${fmt(R, 0)} kN`, { size: 13, bold: true, anchor: "middle", color: C.green, mono: true });
-
-  /* --- setas apontando tópicos (aparecem no fim) --- */
-  if (tag) {
-    s += T(100, 134, "Cortante máx.", { size: 13.5, bold: true, color: C.blue }) + Ar(112, 121, x0 + 28, yB(0.04) + 1, C.blue, 2.5, 9);
-    s += T(245, 146, "Flecha máx.", { size: 13.5, bold: true, anchor: "middle", color: C.red }) + Ar(xm, 132, xm, yB(0.5) + 2, C.red, 2.5, 9);
-    s += T(300, 134, "Momento máx.", { size: 13.5, bold: true, color: C.amber }) + Ar(312, 121, X(0.6), yB(0.6) + 1, C.amber, 2.5, 9);
-  }
-
-  /* --- diagramas V e M alinhados com a viga --- */
-  const VB = 194, MB = 234, va = 20, ma = 34, cut = sweep;
-  const dV = isP
-    ? (cut <= 0.5 ? [[0, 1], [cut, 1]] : [[0, 1], [0.5, 1], [0.5, -1], [cut, -1]])
-    : [[0, 1], [cut, 1 - 2 * cut]];
-  const dM = [];
-  for (let i = 0; i <= 40; i++) { const q = cut * i / 40; dM.push([q, isP ? (q <= 0.5 ? 2 * q : 2 * (1 - q)) : 4 * q * (1 - q)]); }
-  if (isP && cut > 0.5) dM.splice(dM.findIndex(p => p[0] > 0.5), 0, [0.5, 1]);
-  s += T(8, VB + 6, "V", { size: 18, bold: true, color: C.blue }) + Ln(x0, VB, x1, VB, C.line, 2);
-  s += Pg(P2([[x0, VB]].concat(dV.map(p => [X(p[0]), VB - va * p[1]]), [[X(cut), VB]])), C.blueL, C.blue, 3);
-  s += T(8, MB + 6, "M", { size: 18, bold: true, color: C.amber }) + Ln(x0, MB, x1, MB, C.line, 2);
-  s += Pg(P2([[x0, MB]].concat(dM.map(p => [X(p[0]), MB + ma * p[1]]), [[X(cut), MB]])), C.amberL, C.amber, 3);
-  if (sweep > 0.1) s += T(x0 + 6, VB - va - 5, `+${fmt(R, 0)} kN`, { size: 13, bold: true, color: C.blue, mono: true });
-  if (sweep > 0.92) s += T(x1 - 6, VB + va + 15, `−${fmt(R, 0)} kN`, { size: 13, bold: true, anchor: "end", color: C.blue, mono: true });
-  if (sweep > 0.55) s += `<circle cx="${xm}" cy="${MB + ma}" r="5" fill="${C.amber}"/>`;
-  if (tag) {
-    const Mx = isP ? K.Mp : K.Mq;
-    s += T(262, 288, `Mmáx = ${fmt(Mx)} kN·m (meio)`, { size: 14, bold: true, color: C.amber, mono: true }) + Ar(258, 279, xm + 4, MB + ma + 3, C.amber, 2.5, 9);
-    s += T(x1 + 8, VB - 6, "Vmáx", { size: 13, bold: true, color: C.blue, mono: true }) + T(x1 + 8, VB + 9, `${fmt(R, 0)} kN`, { size: 13, bold: true, color: C.blue, mono: true });
-  }
-  if (sweep < 0.98) s += Ln(X(cut), 160, X(cut), MB + ma + 4, C.grey, 1.5, "4 4");
-  svg.innerHTML = s;
-}
-const rViga3DP = (svg, t) => viga3D(svg, "P", t);
-const rViga3DQ = (svg, t) => viga3D(svg, "Q", t);
-
-
-function rCivilProd(svg, t) {
-  const g = prog(t, 0.05, 0.6), maxM = K.m2, maxF = K.FS2;
-  const bar = (y, label, v1, v2, max, unit, d) => `
-    ${T(14, y, label, { size: 17, bold: true })}
-    ${Rc(14, y + 10, 330 * (v1 / max) * g, 28, C.greenL, C.green, 3, 4)} ${T(14 + 330 * (v1 / max) * g + 8, y + 31, `${fmt(v1)} ${unit}`, { size: 16, bold: true, mono: true, color: C.green })}
-    ${Rc(14, y + 46, 330 * (v2 / max) * g, 28, C.redL, C.red, 3, 4)} ${T(14 + 330 * (v2 / max) * g + 8, y + 67, `${fmt(v2)} ${unit}${d}`, { size: 16, bold: true, mono: true, color: C.red })}`;
-  svg.innerHTML = `
-    ${bar(30, "Massa", K.m, K.m2, maxM * 1.35, "kg/m", `  (+${fmt(K.dm, 0)}%)`)}
-    ${bar(128, "Fator de segurança", K.FSsimple, K.FS2, maxF * 1.35, "", "")}
-    ${Rc(14, 232, 12, 12, C.green, C.green, 1)} ${T(32, 243, "perfil de referência (mais leve que passa)", { size: 14, color: C.grey, bold: true })}
-    ${Rc(14, 254, 12, 12, C.red, C.red, 1)} ${T(32, 265, "perfil folgado (200×100×6×5)", { size: 14, color: C.grey, bold: true })}
-    ${t > 0.6 ? T(240, 292, "Folga que ninguém pediu = custo e peso a mais", { size: 16, bold: true, anchor: "middle", color: C.amber }) : ""}`;
-}
-
 function rConclusao(svg, t) {
   const L = [
     "A teoria evoluiu errando e corrigindo.",
@@ -674,5 +585,5 @@ function rConclusao(svg, t) {
   svg.innerHTML = s;
 }
 
-window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rDeducao, rTensoes, rHooke, rEnsaio, rAltura, rMiolo, rMezanino, rDiagP, rDiagQ, rCalcP, rCalcQ, rViga3DP, rViga3DQ, rCivilProd, rConclusao };
+window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rDeducao, rTensoes, rHooke, rEnsaio, rAltura, rMiolo, rMezanino, rDiagP, rDiagQ, rCalcP, rCalcQ, rConclusao };
 window.K = K;

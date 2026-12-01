@@ -12,7 +12,7 @@
   const isPresenter = /[?&]presenter/.test(location.search);
   const modOf = s => MODULES.find(m => m.id === s.mod);
 
-  let idx = 0, playing = false, t0 = 0, dirty = true, popup = null;
+  let idx = 0, playing = false, t0 = 0, dirty = true, popup = null, revealed = false;
 
   /* ---------- tela ---------- */
   function buildNav() {
@@ -29,16 +29,16 @@
   function show(i) {
     idx = (i + SCREENS.length) % SCREENS.length;
     const s = SCREENS[idx], m = modOf(s);
-    playing = false; dirty = true;
+    playing = false; dirty = true; revealed = false;
     if (btnPlay) { btnPlay.textContent = "▶ Animar"; btnPlay.classList.remove("on"); }
     let body;
     if (s.photo) {
       body = `<div class="photo"><img id="photoImg" src="${s.photo}" alt="${s.title}">
-        <div class="photo__empty" id="photoEmpty" style="display:none">Coloque a foto em <code>${s.photo}</code><br>(aparelho de apoio de ponte)</div></div>`;
+        <div class="photo__empty" id="photoEmpty" style="display:none">Coloque a imagem em <code>${decodeURIComponent(s.photo)}</code></div></div>`;
     } else {
       body = `<svg id="viz" viewBox="0 0 480 300" preserveAspectRatio="xMidYMid meet"></svg><div class="viz__bar" id="vizBar"></div>`;
     }
-    stage.innerHTML = `<section class="screen">
+    stage.innerHTML = `<section class="screen${s.photo ? " screen--photo" : ""}">
       <div class="screen__head">
         <div class="screen__eyebrow">${m.nav}</div>
         <h2 class="screen__title">${s.title}</h2>
@@ -58,7 +58,7 @@
   /* ---------- animação ---------- */
   function draw(t) {
     const s = SCREENS[idx], svg = $("viz");
-    if (svg && s.render && RENDERERS[s.render]) RENDERERS[s.render](svg, t);
+    if (svg && s.render && RENDERERS[s.render]) RENDERERS[s.render](svg, t, revealed);
     const bar = $("vizBar"); if (bar) bar.style.width = playing ? (t * 100).toFixed(1) + "%" : "0%";
   }
   function loop(now) {
@@ -69,14 +69,14 @@
   function togglePlay() {
     if (!SCREENS[idx].render) return;
     playing = !playing;
-    if (playing) t0 = performance.now();
+    if (playing) { t0 = performance.now(); revealed = true; }
     else dirty = true;
     btnPlay.textContent = playing ? "⏸ Pausar" : "▶ Animar";
     btnPlay.classList.toggle("on", playing);
   }
   function restart() {
     if (!SCREENS[idx].render) return;
-    playing = true; t0 = performance.now();
+    playing = true; revealed = true; t0 = performance.now();
     btnPlay.textContent = "⏸ Pausar"; btnPlay.classList.add("on");
   }
 

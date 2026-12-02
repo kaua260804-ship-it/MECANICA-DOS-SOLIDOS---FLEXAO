@@ -51,6 +51,13 @@ const SCREENS = [
     render: "rTacoma", key: 0.9,
     notes: ["Aberta em jul/1940, caiu em 7/nov/1940 (≈ 4 meses). Vento ≈ 65–68 km/h.", "Explicação mais aceita: instabilidade aeroelástica (acoplamento torção-flexão), indo além de uma ressonância simples.", "Se perguntarem: desprendimento de vórtices e flutter são discutidos na literatura; não afirmar causa única. Não foi fadiga.", "Lição de rigidez (E·I e torção) — não é flexão pura."] },
 
+  { id: "s15", mod: 1, title: "Tacoma: viga de alma cheia", line: "Flexível na torção e exposta ao vento.",
+    render: "rDeckSolido", key: 0.55,
+    notes: ["Tabuleiro de Tacoma: duas vigas I de alma cheia (h = 2,4 m) sob a pista de concreto e aço, com contraventamento inferior simples.", "Alta flexibilidade lateral e baixa rigidez torcional: o vento gerou turbulência aeroelástica e o tabuleiro torceu.", "Seção quase fechada ao vento: o ar não atravessa, contorna e cria vórtices."] },
+  { id: "s16", mod: 1, title: "A alternativa: treliça aberta", line: "Mais rigidez torcional e o vento atravessa.",
+    render: "rDeckTrelica", key: 0.55,
+    notes: ["Design tradicional: treliça de enrijecimento aberta (h = 2 m), cordas superiores e inferiores, diagonais e montantes de aço.", "Alta rigidez torcional e flexional; permeável ao vento, então o ar passa e não cria o mesmo efeito.", "Comparar com o slide anterior: mesma pista, mesma ação do vento, resposta muito diferente."] },
+
   /* ---------- MÓDULO 2 — Conceito, vigas e apoios ---------- */
   { id: "s21", mod: 2, title: "O que é flexão?", line: "Carga transversal cria momento M e cortante V.",
     render: "rFlexao", key: 0.5,

@@ -192,6 +192,89 @@ function rTacoma(svg, t) {
     ${T(240, 275, broken ? "≈ 4 meses após a abertura" : `Torção do tabuleiro: ${Math.round(amp / 42 * 100)}%`, { size: 17, bold: true, anchor: "middle", color: broken ? C.red : C.ink })}`;
 }
 
+
+/* ---------- Tacoma: comparação de tabuleiros (isométrico 3D) ---------- */
+function deckCompare(svg, t, kind) {
+  const solid = kind === "solid";
+  const N = 24, Lx = 250, W = 100, H = 26, ox = 58, oy = 205;
+  const env = prog(t, 0, 0.5), f = t * Math.PI * 14;
+  const amp = (solid ? 11 : 0.5) * env;
+  const iso = (x, y, z) => [ox + x * 0.78 + y * 0.50, oy - x * 0.08 - y * 0.38 - z];
+  const P = (i, y, z) => {
+    const s = i / N, tilt = amp * Math.sin(Math.PI * s) * Math.sin(f);
+    return iso(s * Lx, y, z + ((y - W / 2) / (W / 2)) * tilt);
+  };
+  const xy = p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+  const quad = (a, b, c, d, fill, op = 1) =>
+    `<polygon points="${[a, b, c, d].map(xy).join(" ")}" fill="${fill}" fill-opacity="${op}" stroke="${fill}" stroke-width="0.6"/>`;
+  const seg = (a, b, c, w) => `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  const plane = y => {
+    let s = "";
+    if (solid) {
+      for (let i = 0; i < N; i++) s += quad(P(i, y, 0), P(i + 1, y, 0), P(i + 1, y, -H), P(i, y, -H), C.blueL, 0.4);
+      const y2 = y === 0 ? 12 : W - 12;
+      for (let i = 0; i < N; i++) s += quad(P(i, y, -H), P(i + 1, y, -H), P(i + 1, y2, -H), P(i, y2, -H), C.blue, 0.95) + seg(P(i, y, 0), P(i + 1, y, 0), C.blue, 3.5) + seg(P(i, y, -H), P(i + 1, y, -H), C.blue, 4.5);
+    } else {
+      for (let i = 0; i < N; i++) s += seg(P(i, y, 0), P(i + 1, y, 0), C.grey, 3) + seg(P(i, y, -H), P(i + 1, y, -H), C.grey, 3);
+      for (let i = 0; i <= N; i += 3) s += seg(P(i, y, 0), P(i, y, -H), C.grey, 2.5);
+      for (let i = 0; i < N; i += 3) s += (i / 3) % 2 === 0 ? seg(P(i, y, 0), P(i + 3, y, -H), C.grey, 2.5) : seg(P(i, y, -H), P(i + 3, y, 0), C.grey, 2.5);
+    }
+    return s;
+  };
+  let brace = "";
+  const step = solid ? 6 : 3;
+  for (let i = 0; i < N; i += step) {
+    if (solid) brace += (i / step) % 2 === 0 ? seg(P(i, 0, -H), P(i + step, W, -H), C.amber, 4) : seg(P(i, W, -H), P(i + step, 0, -H), C.amber, 4);
+    else brace += seg(P(i, 0, -H), P(i + step, W, -H), C.line, 2) + seg(P(i, W, -H), P(i + step, 0, -H), C.line, 2);
+  }
+  let deck = "";
+  for (let i = 0; i < N; i++) deck += quad(P(i, 0, 0), P(i + 1, 0, 0), P(i + 1, W, 0), P(i, W, 0), "#CBD5E1", solid ? 0.4 : 0.88);
+  deck += seg(P(0, 0, 0), P(0, W, 0), C.ink, 2.5) + seg(P(N, 0, 0), P(N, W, 0), C.ink, 2.5);
+  for (let i = 0; i <= N; i += 4) deck += seg(P(i, 0, 0), P(i, W, 0), "#94A3B8", 1.2);
+  deck += seg(P(0, W, 0), P(N, W, 0), C.ink, 2.5);
+
+  /* vento */
+  const sh = ((t * 8) % 1) * 16, wc = solid ? C.blue : C.green;
+  let wind = T(8, 170, "VENTO", { size: 15, bold: true, color: C.blue });
+  [196, 212, 228].forEach(y => {
+    wind += solid ? Ar(6 + sh, y, 46 + sh * 0.5, y, wc, 3.5, 10)
+      : `${Ar(6 + sh, y, 46 + sh, y, wc, 3.5, 10)}${Ln(56, y, 318, y, wc, 2, "10 8")}${Ar(300, y, 320, y, wc, 2.5, 8)}`;
+  });
+  if (solid) wind += `<path d="M 50 190 Q 56 150 96 136" fill="none" stroke="${C.blue}" stroke-width="3" stroke-dasharray="6 5"/>`;
+
+  /* corte */
+  const mid = amp * Math.sin(f), deg = (mid / 11) * 8;
+  const slab = Rc(342, 112, 120, 7, "#CBD5E1", C.ink, 2);
+  let sec;
+  if (solid) {
+    const gir = x => `${Rc(x - 8, 119, 16, 4, C.blue, C.blue, 1)}${Rc(x - 2, 123, 4, 38, C.blueL, C.blue, 1.5)}${Rc(x - 8, 161, 16, 4, C.blue, C.blue, 1)}`;
+    sec = `${slab}${gir(355)}${gir(449)}${Ln(359, 160, 445, 128, C.line, 2)}${Ln(445, 160, 359, 128, C.line, 2)}`;
+  } else {
+    sec = `${slab}${Ln(355, 119, 355, 161, C.grey, 3)}${Ln(449, 119, 449, 161, C.grey, 3)}${Ln(355, 161, 449, 161, C.grey, 3)}${Ln(355, 121, 449, 159, C.grey, 2.5)}${Ln(449, 121, 355, 159, C.grey, 2.5)}`;
+  }
+  const pct = solid ? Math.round(env * 100) : Math.round(env * 4);
+
+  svg.innerHTML = `
+    ${wind}
+    ${plane(W)} ${brace} ${deck} ${plane(0)}
+    ${T(210, 84, solid ? "Pista (concreto e aço)" : "Pista de rodagem", { size: 15, bold: true, anchor: "middle" })}
+    ${Ln(210, 90, 210, 112, C.line, 2)}
+    ${solid ? `${T(14, 112, "Contraventamento", { size: 14, bold: true, color: C.amber })}${T(14, 128, "inferior simples", { size: 14, bold: true, color: C.amber })}${Ln(70, 132, 172, 196, C.amber, 2, "5 4")}${T(324, 230, "Mesa inferior", { size: 14, bold: true, color: C.blue, anchor: "end" })}${Ln(290, 219, 262, 211, C.blue, 2)}` : ""}
+    ${T(58, 246, solid ? "Viga de alma cheia (h = 2,4 m)" : "Treliça de enrijecimento aberta", { size: 15, bold: true })}
+    ${Rc(58, 254, 244, 36, "#fff", solid ? C.red : C.green, 3, 8)}
+    ${T(180, 279, `Torção do tabuleiro: ${solid ? "" : "≈ "}${pct}%`, { size: 17, bold: true, anchor: "middle", color: solid ? C.red : C.green })}
+    ${Rc(330, 66, 140, 146, "#fff", C.mid, 2.5, 8)}
+    ${T(400, 88, solid ? "Corte A-A" : "Corte B-B", { size: 15, bold: true, anchor: "middle", color: C.blue })}
+    <g transform="rotate(${deg.toFixed(2)} 402 118)">${sec}</g>
+    ${T(400, 192, solid ? "h = 2,4 m" : "h = 2 m", { size: 13, anchor: "middle", color: C.grey })}
+    ${Rc(330, 222, 140, 68, solid ? C.redL : C.greenL, solid ? C.red : C.green, 3, 8)}
+    ${T(400, 246, solid ? "Baixa rigidez" : "Alta rigidez", { size: 16, bold: true, anchor: "middle", color: solid ? C.red : C.green })}
+    ${T(400, 266, solid ? "à torção + vento" : "à torção e flexão", { size: 14, bold: true, anchor: "middle", color: solid ? C.red : C.green })}
+    ${T(400, 283, solid ? "efeito aeroelástico" : "vento atravessa", { size: 13, bold: true, anchor: "middle", color: C.grey })}`;
+}
+const rDeckSolido = (svg, t) => deckCompare(svg, t, "solid");
+const rDeckTrelica = (svg, t) => deckCompare(svg, t, "truss");
+
 /* =============== MÓDULO 2 =============== */
 function rFlexao(svg, t) {
   const w = hold(t), x0 = 80, x1 = 400, xm = 240, y0 = 140, h = 13, bend = w * 40;
@@ -585,5 +668,5 @@ function rConclusao(svg, t) {
   svg.innerHTML = s;
 }
 
-window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rDeducao, rTensoes, rHooke, rEnsaio, rAltura, rMiolo, rMezanino, rDiagP, rDiagQ, rCalcP, rCalcQ, rConclusao };
+window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rDeckSolido, rDeckTrelica, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rDeducao, rTensoes, rHooke, rEnsaio, rAltura, rMiolo, rMezanino, rDiagP, rDiagQ, rCalcP, rCalcQ, rConclusao };
 window.K = K;

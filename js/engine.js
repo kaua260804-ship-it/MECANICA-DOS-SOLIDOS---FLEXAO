@@ -75,8 +75,6 @@ const K = (() => {
   // maquete
   const mq = CONFIG.maquete, IrF = mq.b * mq.h ** 3 / 12, IrU = mq.h * mq.b ** 3 / 12;
   const dMq = g => (g / 1000 * 9.81) * mq.L ** 3 / (48 * mq.E * IrF);
-  // concreto
-  const cc = CONFIG.concreto, Prup = cc.fct * cc.b * cc.h ** 2 / cc.L / 1000;
   // miolo ocioso (seção maciça × perfil I, mesma altura)
   const mi = CONFIG.miolo;
   const mAr = mi.b * mi.H, mIr = mi.b * mi.H ** 3 / 12, mWr = Math.round(mIr / (mi.H / 2));
@@ -93,7 +91,6 @@ const K = (() => {
     WreqRef: Mtot * 1e6 / sigAdm / 1e3, FS: r.fy / sigTot, FSsimple: r.fy / sig,
     I2, W2, m2, sig2, FS2: r.fy / sig2, dm: (m2 / m - 1) * 100,
     IrF, IrU, ratioI: IrU / IrF, dMq,
-    Prup, epsCr: cc.fct / cc.Ec * 1000, epsY: r.fy / E * 1000,
     Mm, Wreq, Ireq, miolo,
     Mbi: q * r.L ** 2 / 8, Mbal: q * r.L ** 2 / 2, Mcont: q * r.L ** 2 / 8,
     epsFibra: sig / E * 1000, // ‰  (= mm por metro)
@@ -428,79 +425,6 @@ function rFibras(svg, t) {
 }
 
 /* =============== MÓDULO 4 =============== */
-function rDeducao(svg, t) {
-  const rows = [
-    ["Seções planas permanecem planas", "ε varia linearmente com y"],
-    ["Geometria da curvatura", "ε = −y/ρ"],
-    ["Material elástico (Hooke)", "σ = E·ε = −E·y/ρ"],
-    ["Equilíbrio: M = ∫σ·y dA", "σ = −M·y/I"]
-  ];
-  let s = "";
-  rows.forEach((r, i) => {
-    if (t < i * 0.22 - 0.001) return;
-    const cur = (i === 3) || (t < (i + 1) * 0.22), y = 24 + i * 68;
-    const col = i === 3 ? C.green : C.blue;
-    if (i === 3) s += Rc(14, y - 8, 452, 62, C.greenL, C.green, 3, 10);
-    s += `<circle cx="34" cy="${y + 22}" r="15" fill="${col}"/>` + T(34, y + 29, String(i + 1), { size: 18, bold: true, anchor: "middle", color: "#fff" });
-    s += T(62, y + 14, r[0], { size: 16, color: C.grey, bold: true });
-    s += T(62, y + 42, r[1], { size: 22, bold: true, mono: true, color: i === 3 ? C.green : C.ink });
-  });
-  svg.innerHTML = s;
-}
-
-function rTensoes(svg, t) {
-  const w = hold(t), len = 15 + w * 90, cx = 285, cy = 158, hh = 76, s = K.sig * w;
-  svg.innerHTML = `
-    ${T(24, 30, "σ = −M·y / I", { size: 24, bold: true, mono: true, color: C.blue })}
-    ${Rc(64, cy - hh, 38, hh * 2, "#E2E8F0", C.ink, 3)} ${Ln(48, cy, 118, cy, C.amber, 3, "7 5")} ${T(44, cy + 5, "y=0", { size: 14, anchor: "end", color: C.amber, bold: true })}
-    ${Ln(cx, cy - hh - 10, cx, cy + hh + 10, C.ink, 3)} ${Ln(cx - 125, cy, cx + 125, cy, C.amber, 3, "7 5")}
-    ${Pg(`${cx},${cy} ${cx},${cy - hh} ${cx - len},${cy - hh}`, C.blueL, C.blue)}
-    ${Pg(`${cx},${cy} ${cx},${cy + hh} ${cx + len},${cy + hh}`, C.redL, C.red)}
-    ${T(cx - len - 6, cy - hh - 8, `−${fmt(s, 0)} MPa`, { size: 18, bold: true, anchor: "end", color: C.blue, mono: true })}
-    ${T(cx + len + 6, cy + hh + 20, `+${fmt(s, 0)} MPa`, { size: 18, bold: true, color: C.red, mono: true })}
-    ${T(cx + 12, cy - 8, "LN: σ = 0", { size: 15, bold: true, color: C.amber })}
-    ${T(240, 290, `M = ${fmt(K.Mp, 0)} kN·m · I = ${fmt(K.I / 1e4, 0)} cm⁴ · y = ${CONFIG.ref.perfil.d / 2} mm`, { size: 15, bold: true, anchor: "middle", color: C.grey, mono: true })}`;
-}
-
-function rHooke(svg, t) {
-  const w = hold(t);
-  const panel = (ox, title, sub, endLbl, col, yLbl, xLbl, xEnd) => {
-    const px = ox + 10 + w * (xEnd - 10), py = 220 - w * 130;
-    return `${T(ox + 85, 28, title, { size: 17, bold: true, anchor: "middle", color: col })}
-      ${T(ox + 85, 48, sub, { size: 14, anchor: "middle", color: C.grey, mono: true })}
-      ${Ar(ox, 220, ox, 70, C.ink, 3, 9)} ${Ar(ox, 220, ox + 180, 220, C.ink, 3, 9)}
-      ${T(ox + 8, 76, yLbl, { size: 14, bold: true, color: col })} ${T(ox + 178, 242, "ε", { size: 16, bold: true, anchor: "end" })}
-      ${Ln(ox, 220, ox + xEnd, 90, col, 5)}
-      ${Ln(ox, py, px, py, C.mid, 2, "4 4")} ${Ln(px, 220, px, py, C.mid, 2, "4 4")}
-      <circle cx="${px}" cy="${py}" r="7" fill="${C.amber}" stroke="#fff" stroke-width="2"/>
-      ${T(ox + 85, 268, endLbl, { size: 15, bold: true, anchor: "middle", color: col })}
-      ${T(ox + 85, 288, xLbl, { size: 13, anchor: "middle", color: C.grey })}`;
-  };
-  svg.innerHTML =
-    panel(30, "AÇO", "E = 200 GPa", `escoa a ε = ${fmt(K.epsY, 2)}‰`, C.green, "σ ≤ 250 MPa", "escala: até 1,4‰", 160) +
-    Ln(240, 14, 240, 290, C.mid, 3, "6 6") +
-    panel(270, "CONCRETO (tração)", "E ≈ 27 GPa", `fissura a ε ≈ ${fmt(K.epsCr, 2)}‰`, C.red, "σ ≤ 4,5 MPa", "escala: até 0,2‰", 150);
-}
-
-function rEnsaio(svg, t) {
-  const load = Math.min(1, t / 0.72), cracked = t >= 0.62 && t < 0.97;
-  const drop = load * 10, x0 = 70, x1 = 410, y0 = 170, h = 24;
-  const a = CONFIG.concreto.a / CONFIG.concreto.L * (x1 - x0), xa = x0 + a, xb = x1 - a;
-  const P = load * K.Prup;
-  svg.innerHTML = `
-    ${Rc(xa - 36, 34 + drop, xb - xa + 72, 22, C.mid, C.ink, 3, 4)} ${T(240, 50 + drop, "PRENSA", { size: 14, bold: true, anchor: "middle" })}
-    ${Ar(xa, 58 + drop, xa, y0 - h - 3 + drop * 0.5, C.red, 5, 12)} ${Ar(xb, 58 + drop, xb, y0 - h - 3 + drop * 0.5, C.red, 5, 12)}
-    ${Rc(x0, y0 - h + drop * 0.5, x1 - x0, h * 2, "#E2E8F0", C.ink, 3)}
-    ${Rc(xa, y0 - h + drop * 0.5, xb - xa, h * 2, C.amberL, C.amber, 3)}
-    ${T(240, y0 + h + 40 + drop * 0.5, "V = 0 · M constante", { size: 16, bold: true, anchor: "middle", color: C.amber })}
-    ${cracked ? `<polyline points="240,${y0 + h + drop * 0.5} 236,${y0 + 6 + drop * 0.5} 244,${y0 - 6 + drop * 0.5} 239,${y0 - 14 + drop * 0.5}" fill="none" stroke="${C.red}" stroke-width="5" stroke-linecap="round"/>` : ""}
-    ${pin(x0 + 22, y0 + h + drop * 0.5)} ${roller(x1 - 22, y0 + h + drop * 0.5)}
-    ${cracked
-      ? `${Rc(70, 246, 340, 40, C.redL, C.red, 3, 8)}${T(240, 273, `FISSURA NA BASE · fct,f = ${fmt(CONFIG.concreto.fct)} MPa`, { size: 16, bold: true, anchor: "middle", color: C.red })}`
-      : T(240, 272, `P = ${fmt(P, 1)} kN (concreto simples)`, { size: 18, bold: true, anchor: "middle", mono: true })}`;
-}
-
-/* =============== MÓDULO 5 =============== */
 function rAltura(svg, t) {
   const w = hold(t), by = 170;
   const cols = [
@@ -564,7 +488,7 @@ function rMezanino(svg, t) {
   svg.innerHTML = s;
 }
 
-/* =============== MÓDULO 6 =============== */
+/* =============== MÓDULO 5 =============== */
 function diagBase(svg, kind, t) {
   const r = CONFIG.ref, R = r.P / 2, a = r.L / 2;
   const sweep = clamp(t / 0.72, 0, 1), x0 = 95, x1 = 385, xm = 240, curX = x0 + sweep * (x1 - x0);
@@ -673,5 +597,5 @@ function rConclusao(svg, t) {
   svg.innerHTML = s;
 }
 
-window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rDeckSolido, rDeckTrelica, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rDeducao, rTensoes, rHooke, rEnsaio, rAltura, rMiolo, rMezanino, rDiagP, rDiagQ, rCalcP, rCalcQ, rConclusao };
+window.RENDERERS = { rRuler, rTimeline, rGalileu, rTacoma, rDeckSolido, rDeckTrelica, rFlexao, rVigas, rApoioMovel, rApoioFixo, rEngaste, rCargas, rMaquete, rFibras, rAltura, rMiolo, rMezanino, rDiagP, rDiagQ, rCalcP, rCalcQ, rConclusao };
 window.K = K;

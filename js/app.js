@@ -132,7 +132,7 @@
     else if (k === " ") { e.preventDefault(); togglePlay(); }
     else if (k === "Home") go(0);
     else if (k === "End") go(SCREENS.length - 1);
-    else if (/^[1-6]$/.test(k)) go(SCREENS.findIndex(s => s.mod === +k));
+    else if (/^[1-5]$/.test(k)) go(SCREENS.findIndex(s => s.mod === +k));
     else if (k.toLowerCase() === "r") restart();
     else if (k.toLowerCase() === "n") openPresenter();
     else if (k.toLowerCase() === "f") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
